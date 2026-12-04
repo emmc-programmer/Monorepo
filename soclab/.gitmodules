@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Friedrich Beckmann
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[submodule "ext/VexiiRiscv"]
+	path = ext/VexiiRiscv
+	url = https://github.com/SpinalHDL/VexiiRiscv

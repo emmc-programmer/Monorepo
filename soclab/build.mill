@@ -1,0 +1,222 @@
+//| mill-allow-nested-build-mill: true
+//| mvnDeps:
+//| - com.typesafe:config:1.4.3
+// SPDX-FileCopyrightText: 2026 Friedrich Beckmann
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package build
+
+import mill._
+import mill.scalalib._
+
+// SpinalHDL is pulled from the VexiiRiscv submodule (ext/VexiiRiscv/ext/SpinalHDL)
+// via mill's nested build hierarchy rather than a published Maven artifact.
+// The Scala version must match what VexiiRiscv's SpinalHDL submodule is configured for
+// (ext/VexiiRiscv/ext/SpinalHDL/project/version.conf, field "compilers").
+// When the VexiiRiscv submodule is updated, check that file and update this value if needed.
+val spinalScalaVersion = "2.13.12"
+
+trait SpinalModule extends ScalaModule {
+  def scalaVersion = spinalScalaVersion
+
+  def spinalInfo          = build.ext.VexiiRiscv.ext.SpinalHDL.SpinalModuleInfo(spinalScalaVersion)
+  def spinalRefs          = spinalInfo._1
+  def spinalPluginOptions = spinalInfo._2()
+
+  override def moduleDeps    = Seq(spinalRefs("core"), spinalRefs("lib"))
+  override def scalacOptions = super.scalacOptions() ++ spinalPluginOptions()
+
+  // Additional java properties (-Dkey=value) for VHDL generation and simulation
+  def genvhdlProps: T[Seq[String]] = Task { Seq.empty[String] }
+  def simProps: T[Seq[String]] = Task { Seq.empty[String] }
+
+  // Runs the genvhdl object of the design, the vhdl file is written to dest
+  def runGenvhdl(classpath: Seq[PathRef], props: Seq[String], dest: os.Path): PathRef = {
+    val name = moduleDir.last
+    val cp = classpath.map(_.path).mkString(java.io.File.pathSeparator)
+    os.proc("java", s"-DspinalTargetDir=$dest", props, "-cp", cp, s"$name.genvhdl")
+      .call(cwd = moduleDir / os.up, stdout = os.Inherit, stderr = os.Inherit)
+    PathRef(dest / s"$name.vhd")
+  }
+
+  def generateVhdl: T[PathRef] = Task { runGenvhdl(runClasspath(), genvhdlProps(), Task.dest) }
+
+  // The vhdl file for the ghdl simulation
+  def ghdlVhdl: T[PathRef] = Task { generateVhdl() }
+
+  def pinsFile: T[PathRef] = Task.Source(moduleDir / "pnr" / s"${moduleDir.last}_pins.tcl")
+  def sdcFile: T[PathRef] = Task.Source(moduleDir / "pnr" / s"${moduleDir.last}.sdc")
+  def qprojectScript: T[PathRef] = Task.Source(moduleDir / os.up / "scripts" / "create_quartus_project_settings.tcl")
+
+  def qproject: T[PathRef] = Task {
+    val name = moduleDir.last
+    val vhdl = generateVhdl()
+    val pins = pinsFile()
+    val sdc = sdcFile()
+    val script = qprojectScript()
+    assert(os.exists(sdc.path), s"SDC file not found: ${sdc.path}")
+    os.proc("quartus_sh",
+      "--64bit",
+      "-t", script.path,
+      "-projectname", name,
+      "-vhdlfile", vhdl.path,
+      "-pinfile", pins.path,
+      "-sdcfile", sdc.path)
+      .call(cwd = Task.dest, stdout = os.Inherit, stderr = os.Inherit)
+    PathRef(Task.dest)
+  }
+
+  def quartusgui() = Task.Command {
+    val name = moduleDir.last
+    val projectDir = qproject().path
+    os.proc("quartus", "--64bit", projectDir / s"$name.qpf")
+      .call(cwd = projectDir, stdout = os.Inherit, stderr = os.Inherit)
+  }
+
+  def prog() = Task.Command {
+    val sof = synthesis().path
+    os.proc("quartus_pgm",
+      "--64bit",
+      "-c", "USB-Blaster",
+      "--mode", "jtag",
+      s"--operation=p;$sof")
+      .call(stdout = os.Inherit, stderr = os.Inherit)
+  }
+
+  def synthesis: T[PathRef] = Task {
+    val name = moduleDir.last
+    val projectDir = qproject().path
+    os.proc("quartus_sh", "--64bit", "--flow", "compile", projectDir / s"$name.qpf")
+      .call(cwd = projectDir, stdout = os.Inherit, stderr = os.Inherit)
+    PathRef(projectDir / s"$name.sof")
+  }
+
+  // Lattice ECP5 flow for the ECP5-5G Versa board (LFE5UM5G-45F-8BG381)
+  def latDevice = "--um5g-45k"
+  def latPackage = "CABGA381"
+  def latSpeed = "8"
+
+  // Pin and clock constraints for nextpnr, e.g. FREQUENCY PORT "clk" 100 MHz;
+  def lpfFile: T[PathRef] = Task.Source(moduleDir / "pnr" / s"${moduleDir.last}.lpf")
+
+  // Synthesis (yosys with the ghdl plugin), place and route (nextpnr) and bitstream generation (ecppack).
+  // Writes name.bit and the logs yosys.log and nextpnr.log to dest
+  def latsyn: T[PathRef] = Task {
+    val name = moduleDir.last
+    val vhdl = generateVhdl().path
+    val lpf = lpfFile().path
+    assert(os.exists(lpf), s"LPF file not found: $lpf")
+    os.proc("yosys", "-m", "ghdl", "-q", "-l", "yosys.log",
+      "-p", s"ghdl --std=08 --no-formal $vhdl -e $name; synth_ecp5 -top $name -json $name.json")
+      .call(cwd = Task.dest, stdout = os.Inherit, stderr = os.Inherit)
+    os.proc("nextpnr-ecp5", latDevice,
+      "--package", latPackage,
+      "--speed", latSpeed,
+      "--json", s"$name.json",
+      "--lpf", lpf,
+      "--textcfg", s"$name.config",
+      "--log", "nextpnr.log")
+      .call(cwd = Task.dest, stdout = os.Inherit, stderr = os.Inherit)
+    os.proc("ecppack", s"$name.config", s"$name.bit")
+      .call(cwd = Task.dest, stdout = os.Inherit, stderr = os.Inherit)
+    PathRef(Task.dest / s"$name.bit")
+  }
+
+  // Loads the bitstream into the FPGA SRAM via the on-board FT2232H programmer
+  def latprog() = Task.Command {
+    val bit = latsyn().path
+    os.proc("openFPGALoader", "-c", "ft2232", bit)
+      .call(stdout = os.Inherit, stderr = os.Inherit)
+  }
+
+  def waveFile = "wave.vcd"
+
+  def sim: T[PathRef] = Task {
+    val name = moduleDir.last
+    val cp = runClasspath().map(_.path).mkString(java.io.File.pathSeparator)
+    os.proc("java", simProps(), "-cp", cp, s"$name.${name}_sim")
+      .call(cwd = Task.dest, stdout = os.Inherit, stderr = os.Inherit)
+    PathRef(Task.dest / name / "test" / waveFile)
+  }
+
+  def simwave() = Task.Command {
+    val wave = sim().path
+    os.proc("gtkwave", wave)
+      .call(stdout = os.Inherit, stderr = os.Inherit)
+  }
+
+  def tbFile: T[PathRef] = Task.Source(moduleDir / "sim" / s"${moduleDir.last}_tb.vhd")
+
+  def ghdlsim: T[PathRef] = Task {
+    val name = moduleDir.last
+    val vhd  = ghdlVhdl().path
+    val tb   = tbFile().path
+    // waveFile wave.vcd or wave.fst selects the waveform format
+    val waveOpt = if (waveFile.endsWith(".fst")) s"--fst=$waveFile" else s"--vcd=$waveFile"
+    os.proc("ghdl", "-a", "--std=08", "-Wno-hide", vhd, tb)
+      .call(cwd = Task.dest, stdout = os.Inherit, stderr = os.Inherit)
+    os.proc("ghdl", "-e", "--std=08", s"${name}_tb")
+      .call(cwd = Task.dest, stdout = os.Inherit, stderr = os.Inherit)
+    // --ieee-asserts=disable: no metavalue warnings from uninitialized signals
+    os.proc("ghdl", "-r", "--std=08", s"${name}_tb", waveOpt, "--ieee-asserts=disable")
+      .call(cwd = Task.dest, stdout = os.Inherit, stderr = os.Inherit)
+    PathRef(Task.dest / waveFile)
+  }
+
+  def ghdlsimwave() = Task.Command {
+    val wave = ghdlsim().path
+    os.proc("gtkwave", wave)
+      .call(stdout = os.Inherit, stderr = os.Inherit)
+  }
+}
+
+object top_simple extends SpinalModule
+object top_count extends SpinalModule
+object top_lfsr extends SpinalModule {
+  def lfsrsim: T[PathRef] = Task {
+    val name = moduleDir.last
+    val cp = runClasspath().map(_.path).mkString(java.io.File.pathSeparator)
+    os.proc("java", "-cp", cp, s"$name.lfsr_sim")
+      .call(cwd = Task.dest, stdout = os.Inherit, stderr = os.Inherit)
+    PathRef(Task.dest / "lfsr" / "test" / "wave.vcd")
+  }
+}
+
+// RISC-V cross compiler for the firmware, see top_soc_simple/sw
+trait FirmwareModule extends SpinalModule {
+  def riscvPrefix = "riscv64-unknown-elf-"
+  def riscvCflags = Seq("-march=rv32i_zicsr", "-mabi=ilp32", "-O2", "-g", "-Wall", "-ffreestanding")
+
+  def swDir: T[PathRef] = Task.Source(moduleDir / "sw")
+
+  // Compiles all .c and .S files in sw/ to firmware.elf in dest,
+  // also writes a disassembly listing firmware.lst
+  def compileFirmware(sw: os.Path, dest: os.Path, defines: Seq[String]): PathRef = {
+    val srcs = os.list(sw).filter(p => p.ext == "c" || p.ext == "S")
+    val elf = dest / "firmware.elf"
+    os.proc(s"${riscvPrefix}gcc", riscvCflags, defines,
+      "-nostdlib", "-T", sw / "linker.ld", "-Wl,--no-warn-rwx-segments",
+      srcs, "-lgcc", "-o", elf)
+      .call(cwd = dest, stdout = os.Inherit, stderr = os.Inherit)
+    os.proc(s"${riscvPrefix}objdump", "-d", "-S", elf)
+      .call(cwd = dest, stdout = dest / "firmware.lst", stderr = os.Inherit)
+    os.proc(s"${riscvPrefix}size", elf)
+      .call(cwd = dest, stdout = os.Inherit, stderr = os.Inherit)
+    PathRef(elf)
+  }
+
+  def firmware: T[PathRef] = Task { compileFirmware(swDir().path, Task.dest, Seq()) }
+  def firmwareSim: T[PathRef] = Task { compileFirmware(swDir().path, Task.dest, Seq("-DSIM")) }
+
+  override def genvhdlProps = Task { Seq(s"-DfirmwareElf=${firmware().path}") }
+  override def simProps = Task { Seq(s"-DfirmwareElf=${firmwareSim().path}") }
+
+  // The ghdl simulation uses the vhdl file with the simulation firmware
+  def generateVhdlSim: T[PathRef] = Task { runGenvhdl(runClasspath(), simProps(), Task.dest) }
+  override def ghdlVhdl = Task { generateVhdlSim() }
+}
+
+object top_soc_simple extends FirmwareModule {
+  override def waveFile = "wave.fst"
+  override def moduleDeps = super.moduleDeps ++ Seq(build.ext.VexiiRiscv.Test(spinalScalaVersion))
+}
