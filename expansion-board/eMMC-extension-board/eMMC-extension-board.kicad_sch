@@ -6196,7 +6196,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C6266887"
 			(at 232.41 73.66 0)
 			(effects
 				(font
@@ -6266,7 +6266,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C6266887"
 			(at 207.01 73.66 0)
 			(effects
 				(font
@@ -6336,7 +6336,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C6266887"
 			(at 194.31 73.66 0)
 			(effects
 				(font
@@ -6404,7 +6404,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Generic connector, double row, 02x20, odd/even pin numbering scheme (row 1 odd numbers, row 2 even numbers), script generated (kicad-library-utils/schlib/autogen/connector/)"
+		(property "Description" "JLCPCB C6062323"
 			(at 132.08 212.09 0)
 			(effects
 				(font
@@ -6637,7 +6637,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder"
+		(property "Footprint" "Capacitor_SMD:C_0603_1608Metric"
 			(at 169.8752 77.47 0)
 			(effects
 				(font
@@ -6655,7 +6655,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C5137636"
 			(at 168.91 73.66 0)
 			(effects
 				(font
@@ -6725,7 +6725,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C5137636"
 			(at 143.51 73.66 0)
 			(effects
 				(font
@@ -6861,7 +6861,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C6266887"
 			(at 181.61 73.66 0)
 			(effects
 				(font
@@ -6931,7 +6931,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C6266887"
 			(at 219.71 73.66 0)
 			(effects
 				(font
@@ -7001,7 +7001,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C841556"
 			(at 107.95 71.12 0)
 			(effects
 				(font
@@ -7071,7 +7071,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C5137636"
 			(at 156.21 73.66 0)
 			(effects
 				(font
@@ -7698,7 +7698,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C282734"
 			(at 132.08 73.66 0)
 			(effects
 				(font
@@ -7768,7 +7768,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C282734"
 			(at 120.65 73.66 0)
 			(effects
 				(font
@@ -7838,7 +7838,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Unpolarized capacitor"
+		(property "Description" "JLCPCB C6266887"
 			(at 245.11 73.66 0)
 			(effects
 				(font
