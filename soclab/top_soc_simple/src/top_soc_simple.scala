@@ -19,8 +19,9 @@ case class top_soc_simple(firmware: File) extends Component {
     val LEDG     = out Bits(8 bits)
     val UART_TXD = out Bool()
     val UART_RXD = in  Bool()
-    val ETHERNET = master(Gmii())
-  }
+    val ETHERNET = slave(Gmii())
+    //val ETHERNET = master(Gmii())
+ }
   // Remove io_ from the port names in generated vhdl code
   noIoPrefix()
 

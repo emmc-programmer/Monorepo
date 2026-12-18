@@ -53,7 +53,8 @@ case class soc_simple(firmware: File) extends Component {
     val uart_txd_o = out Bool()
     val uart_rxd_i = in  Bool()
 
-    val ethernet = master(Gmii())
+    //val ethernet = master(Gmii())
+    val ethernet = slave(Gmii()) 
 
 }
 
@@ -113,7 +114,12 @@ val ethernet = new MacSgFiber(
   rxCd = ClockDomain.current
 )
 //ethernet.logic.phy <> io.ethernet
-hardFork(ethernet.logic.phy.setName("ethernet"))
+//ethernet.logic.phy <> io.ethernet
+
+hardFork(
+         ethernet.logic.phy.setName("ethernet")
+        )
+
 
 // Connect Ethernet DMA masters to the main SoC bus
 mainBus << ethernet.txMem
